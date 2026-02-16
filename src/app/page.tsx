@@ -8,9 +8,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import SimplificationControls from '@/components/simplification-controls';
 import AudioInput from '@/components/audio-input';
+import ImageInput from '@/components/image-input';
 import TextCard from '@/components/text-card';
 import FeedbackForm from '@/components/feedback-form';
-import { Loader2, Zap } from 'lucide-react';
+import { Loader2, Zap, Image as ImageIcon, Mic, Pilcrow } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Terminal } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
@@ -18,9 +19,10 @@ import { simplifyText } from '@/ai/flows/simplify-text';
 import type { SimplifyTextOutput } from '@/ai/flows/simplify-text';
 import { transcribeAndSimplify } from '@/ai/flows/transcribe-and-simplify';
 import type { TranscribeAndSimplifyOutput } from '@/ai/flows/transcribe-and-simplify';
+import { ocrAndSimplify } from '@/ai/flows/ocr-and-simplify';
+import type { OcrAndSimplifyOutput } from '@/ai/flows/ocr-and-simplify';
 
-
-type SimplificationResult = (SimplifyTextOutput & { originalText: string }) | (TranscribeAndSimplifyOutput & { originalText: string }) | null;
+type SimplificationResult = (SimplifyTextOutput & { originalText: string }) | (TranscribeAndSimplifyOutput & { originalText?: string }) | (OcrAndSimplifyOutput & { originalText?: string }) | null;
 
 export default function Home() {
   const [simplificationLevel, setSimplificationLevel] = useState(50);
@@ -81,6 +83,28 @@ export default function Home() {
       setIsLoading(false);
     }
   };
+  
+  const handleImageSimplify = async (imageDataUri: string) => {
+    setIsLoading(true);
+    setResult(null);
+    try {
+      const simplifiedResult = await ocrAndSimplify({
+        imageDataUri,
+        simplificationLevel,
+        literalness,
+      });
+      setResult({ ...simplifiedResult, originalText: simplifiedResult.originalText || "Text extraction failed." });
+    } catch (error) {
+      console.error('OCR and simplification failed:', error);
+       toast({
+        variant: "destructive",
+        title: "Processing Failed",
+        description: "Could not process the image. Please try again.",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const hasResult = result && (result.simplifiedText || result.originalText);
   
@@ -97,9 +121,10 @@ export default function Home() {
             </p>
 
             <Tabs defaultValue="text" className="w-full">
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="text">Simplify Text</TabsTrigger>
-                <TabsTrigger value="audio">Transcribe Audio</TabsTrigger>
+              <TabsList className="grid w-full grid-cols-3">
+                <TabsTrigger value="text"><Pilcrow className="mr-2" />Text</TabsTrigger>
+                <TabsTrigger value="audio"><Mic className="mr-2" />Audio</TabsTrigger>
+                <TabsTrigger value="image"><ImageIcon className="mr-2" />Image</TabsTrigger>
               </TabsList>
               <TabsContent value="text" className="space-y-4">
                 <Textarea
@@ -122,6 +147,15 @@ export default function Home() {
               </TabsContent>
               <TabsContent value="audio" className="space-y-4">
                  <AudioInput onProcessAudio={handleAudioSimplify} disabled={isLoading} />
+                 <SimplificationControls
+                  simplificationLevel={simplificationLevel}
+                  onSimplificationLevelChange={setSimplificationLevel}
+                  literalness={literalness}
+                  onLiteralnessChange={setLiteralness}
+                />
+              </TabsContent>
+              <TabsContent value="image" className="space-y-4">
+                 <ImageInput onProcessImage={handleImageSimplify} disabled={isLoading} />
                  <SimplificationControls
                   simplificationLevel={simplificationLevel}
                   onSimplificationLevelChange={setSimplificationLevel}
